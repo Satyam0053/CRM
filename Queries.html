@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Queries — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Query Management</div>
+        <button class="btn-primary" onclick="openAddQuery()">+ Log Query</button>
+      </div>
+
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option>
+        </select>
+        <select class="crm-select" id="priorityFilter" onchange="applyFilters()">
+          <option value="">All Priority</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option>
+        </select>
+      </div>
+
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Query ID</th><th>Date</th><th>Customer</th><th>Category</th>
+                <th>Priority</th><th>Assigned To</th><th>Status</th><th>Resolution Date</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="queryTableBody">
+              <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="queryCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Query Modal -->
+<div class="crm-modal-overlay" id="queryModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="queryModalTitle">Log Query</div>
+      <button class="crm-modal-close" onclick="closeQueryModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <input type="hidden" id="qId" />
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Customer Name *</label><input class="crm-input" id="qName" placeholder="Customer name" /></div>
+        <div class="form-group"><label class="crm-label">Category *</label>
+          <select class="crm-select" id="qCategory"><option>Pricing</option><option>Product Info</option><option>Availability</option><option>After Sales</option><option>General</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Priority</label>
+          <select class="crm-select" id="qPriority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Assigned To</label><input class="crm-input" id="qAssigned" placeholder="Executive name" /></div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="qStatus"><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Resolution Date</label><input class="crm-input" id="qResDate" type="date" /></div>
+        <div class="form-group full"><label class="crm-label">Remarks</label><textarea class="crm-input" id="qRemarks" rows="3" placeholder="Query details..." style="resize:vertical"></textarea></div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeQueryModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveQuery()" id="saveQueryBtn">Save Query</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allQueries = [];
+var _editQueryId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Queries', pageTitle: 'Query Management', user: res.data });
+    loadQueries();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadQueries() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allQueries = res.data || [];
+    applyFilters();
+  }).apiCall('getQueries', { token: getToken(), filters: {} });
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var status = document.getElementById('statusFilter').value;
+  var priority = document.getElementById('priorityFilter').value;
+  var filtered = _allQueries.filter(function(q) {
+    return (!search || (q.CustomerName + q.Category).toLowerCase().indexOf(search) !== -1) &&
+      (!status || q.Status === status) && (!priority || q.Priority === priority);
+  });
+  renderQueries(filtered);
+}
+
+function renderQueries(list) {
+  document.getElementById('queryCount').textContent = list.length + ' quer(ies)';
+  var tbody = document.getElementById('queryTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="empty-state-icon">❓</div><div class="empty-state-title">No queries found</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(function(q) {
+    var sc = q.Status === 'Closed' ? 'converted' : q.Status === 'Resolved' ? 'active' : 'open';
+    var pc = { Low:'low', Medium:'medium', High:'high', Critical:'critical' }[q.Priority] || 'medium';
+    return '<tr>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + q.QueryID + '</td>' +
+      '<td>' + (q.Date || '—') + '</td>' +
+      '<td><strong>' + q.CustomerName + '</strong></td>' +
+      '<td>' + q.Category + '</td>' +
+      '<td><span class="badge badge-' + pc + '">' + q.Priority + '</span></td>' +
+      '<td>' + (q.AssignedTo || '—') + '</td>' +
+      '<td><span class="badge badge-' + sc + '">' + q.Status + '</span></td>' +
+      '<td>' + (q.ResolutionDate || '—') + '</td>' +
+      '<td><button class="btn-icon" onclick="editQuery(\'' + q.QueryID + '\')" title="Update"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddQuery() {
+  _editQueryId = null;
+  document.getElementById('queryModalTitle').textContent = 'Log Query';
+  document.getElementById('qId').value = '';
+  ['qName','qAssigned','qResDate','qRemarks'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('qPriority').value = 'Medium';
+  document.getElementById('qStatus').value = 'Open';
+  document.getElementById('queryModal').classList.add('open');
+}
+
+function editQuery(queryId) {
+  var q = _allQueries.find(function(x) { return x.QueryID === queryId; });
+  if (!q) return;
+  _editQueryId = queryId;
+  document.getElementById('queryModalTitle').textContent = 'Update Query';
+  document.getElementById('qId').value = queryId;
+  document.getElementById('qName').value = q.CustomerName || '';
+  document.getElementById('qCategory').value = q.Category || 'General';
+  document.getElementById('qPriority').value = q.Priority || 'Medium';
+  document.getElementById('qAssigned').value = q.AssignedTo || '';
+  document.getElementById('qStatus').value = q.Status || 'Open';
+  document.getElementById('qResDate').value = q.ResolutionDate || '';
+  document.getElementById('qRemarks').value = q.Remarks || '';
+  document.getElementById('queryModal').classList.add('open');
+}
+
+function closeQueryModal() { document.getElementById('queryModal').classList.remove('open'); }
+
+function saveQuery() {
+  var name = document.getElementById('qName').value.trim();
+  if (!name) { showToast('Customer name is required.', 'error'); return; }
+  var btn = document.getElementById('saveQueryBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var d = { queryId: _editQueryId, customerName: name, category: document.getElementById('qCategory').value,
+    priority: document.getElementById('qPriority').value, assignedTo: document.getElementById('qAssigned').value,
+    status: document.getElementById('qStatus').value, resolutionDate: document.getElementById('qResDate').value,
+    remarks: document.getElementById('qRemarks').value };
+
+  var action = _editQueryId ? 'updateQuery' : 'createQuery';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Query';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Query saved.', 'success'); closeQueryModal(); loadQueries(); }
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall(action, { token: getToken(), queryData: d });
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Calls — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+.call-stat-strip {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+  gap:12px;
+  margin-bottom:20px;
+}
+.call-stat-card {
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:14px 16px;
+  text-align:center;
+}
+.call-stat-value { font-size:1.5rem;font-weight:700;color:var(--primary-light); }
+.call-stat-label { font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-top:3px; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Daily Call Log</div>
+        <button class="btn-primary" onclick="openAddCall()">+ Log Call</button>
+      </div>
+
+      <!-- Call Stats Strip -->
+      <div class="call-stat-strip" id="callStatStrip">
+        <div class="call-stat-card skeleton" style="height:72px"></div>
+        <div class="call-stat-card skeleton" style="height:72px"></div>
+        <div class="call-stat-card skeleton" style="height:72px"></div>
+        <div class="call-stat-card skeleton" style="height:72px"></div>
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-bar">
+        <input class="crm-input" type="date" id="dateFilter" onchange="applyFilters()" />
+        <input class="crm-input" type="text" placeholder="🔍 Search..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option>
+          <option>Connected</option><option>Busy</option><option>Not Reachable</option>
+          <option>Switched Off</option><option>Not Interested</option>
+          <option>Call Back Requested</option><option>Converted</option>
+        </select>
+      </div>
+
+      <!-- Table -->
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Call ID</th><th>Date</th><th>Time</th><th>Customer</th>
+                <th>Mobile</th><th>Type</th><th>Status</th>
+                <th>Duration</th><th>Executive</th><th>Follow-Up</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="callsTableBody">
+              <tr><td colspan="11" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="callsCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add/Edit Call Modal -->
+<div class="crm-modal-overlay" id="callModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="callModalTitle">Log a Call</div>
+      <button class="crm-modal-close" onclick="closeCallModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Customer Name *</label><input class="crm-input" id="cName" placeholder="Customer / Company" /></div>
+        <div class="form-group"><label class="crm-label">Contact Person</label><input class="crm-input" id="cContact" placeholder="Contact person" /></div>
+        <div class="form-group"><label class="crm-label">Mobile *</label><input class="crm-input" id="cMobile" placeholder="Mobile number" /></div>
+        <div class="form-group"><label class="crm-label">Call Type</label>
+          <select class="crm-select" id="cType"><option>Outbound</option><option>Inbound</option><option>Follow-Up</option><option>Demo Call</option><option>Support Call</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Date *</label><input class="crm-input" id="cDate" type="date" /></div>
+        <div class="form-group"><label class="crm-label">Time</label><input class="crm-input" id="cTime" type="time" /></div>
+        <div class="form-group"><label class="crm-label">Call Status *</label>
+          <select class="crm-select" id="cStatus">
+            <option>Connected</option><option>Busy</option><option>Not Reachable</option>
+            <option>Switched Off</option><option>Not Interested</option>
+            <option>Call Back Requested</option><option>Converted</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="crm-label">Duration (min)</label><input class="crm-input" id="cDuration" type="number" placeholder="e.g. 5" /></div>
+        <div class="form-group"><label class="crm-label">Follow-Up Date</label><input class="crm-input" id="cFollowUp" type="date" /></div>
+        <div class="form-group"><label class="crm-label">Executive</label><input class="crm-input" id="cExec" placeholder="Executive name" /></div>
+        <div class="form-group full"><label class="crm-label">Remarks</label><textarea class="crm-input" id="cRemarks" rows="3" placeholder="Notes from call..." style="resize:vertical"></textarea></div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeCallModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveCall()" id="saveCallBtn">Save Call</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allCalls = [];
+var _editCallId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Calls', pageTitle: 'Daily Call Log', user: res.data });
+    // Set today as default date
+    document.getElementById('dateFilter').value = new Date().toISOString().slice(0,10);
+    loadCalls();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadCalls() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allCalls = res.data || [];
+    renderStats();
+    applyFilters();
+  }).apiCall('getCalls', { token: getToken(), filters: {} });
+}
+
+function renderStats() {
+  var counts = { Connected: 0, 'Not Reachable': 0, 'Call Back Requested': 0, Converted: 0 };
+  _allCalls.forEach(function(c) {
+    if (counts[c.CallStatus] !== undefined) counts[c.CallStatus]++;
+  });
+  document.getElementById('callStatStrip').innerHTML =
+    statCard(counts.Connected, 'Connected') +
+    statCard(counts['Not Reachable'], 'Not Reachable') +
+    statCard(counts['Call Back Requested'], 'Callback') +
+    statCard(counts.Converted, 'Converted') +
+    statCard(_allCalls.length, 'Total Calls');
+}
+
+function statCard(val, label) {
+  return '<div class="call-stat-card"><div class="call-stat-value">' + val + '</div><div class="call-stat-label">' + label + '</div></div>';
+}
+
+function applyFilters() {
+  var date = document.getElementById('dateFilter').value;
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var status = document.getElementById('statusFilter').value;
+  var filtered = _allCalls.filter(function(c) {
+    var matchDate = !date || String(c.Date).indexOf(date) !== -1;
+    var matchSearch = !search || (c.CustomerName + c.Mobile).toLowerCase().indexOf(search) !== -1;
+    var matchStatus = !status || c.CallStatus === status;
+    return matchDate && matchSearch && matchStatus;
+  });
+  renderCalls(filtered);
+}
+
+var statusColors = { Connected:'converted', Busy:'followup', 'Not Reachable':'lost', 'Switched Off':'lost', 'Not Interested':'lost', 'Call Back Requested':'proposal', Converted:'converted' };
+
+function renderCalls(calls) {
+  document.getElementById('callsCount').textContent = calls.length + ' call(s)';
+  var tbody = document.getElementById('callsTableBody');
+  if (calls.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="11"><div class="empty-state"><div class="empty-state-icon">📞</div><div class="empty-state-title">No calls logged</div><div class="empty-state-sub">Log a call to track it here</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = calls.map(function(c) {
+    var sc = statusColors[c.CallStatus] || 'medium';
+    return '<tr>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + c.CallID + '</td>' +
+      '<td>' + c.Date + '</td>' +
+      '<td>' + (c.Time || '—') + '</td>' +
+      '<td><strong>' + c.CustomerName + '</strong>' + (c.ContactPerson ? '<br><span style="font-size:0.75rem;color:var(--text-muted)">' + c.ContactPerson + '</span>' : '') + '</td>' +
+      '<td>' + c.Mobile + '</td>' +
+      '<td><span class="badge badge-medium">' + (c.CallType || 'Outbound') + '</span></td>' +
+      '<td><span class="badge badge-' + sc + '">' + c.CallStatus + '</span></td>' +
+      '<td>' + (c.Duration ? c.Duration + ' min' : '—') + '</td>' +
+      '<td>' + (c.Executive || '—') + '</td>' +
+      '<td>' + (c.FollowUpDate || '—') + '</td>' +
+      '<td><button class="btn-icon" onclick="editCall(\'' + c.CallID + '\')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddCall() {
+  _editCallId = null;
+  document.getElementById('callModalTitle').textContent = 'Log a Call';
+  clearForm();
+  document.getElementById('callModal').classList.add('open');
+}
+
+function editCall(callId) {
+  var c = _allCalls.find(function(x) { return x.CallID === callId; });
+  if (!c) return;
+  _editCallId = callId;
+  document.getElementById('callModalTitle').textContent = 'Edit Call';
+  document.getElementById('cName').value = c.CustomerName || '';
+  document.getElementById('cContact').value = c.ContactPerson || '';
+  document.getElementById('cMobile').value = c.Mobile || '';
+  document.getElementById('cType').value = c.CallType || 'Outbound';
+  document.getElementById('cDate').value = c.Date || '';
+  document.getElementById('cTime').value = c.Time || '';
+  document.getElementById('cStatus').value = c.CallStatus || 'Connected';
+  document.getElementById('cDuration').value = c.Duration || '';
+  document.getElementById('cFollowUp').value = c.FollowUpDate || '';
+  document.getElementById('cExec').value = c.Executive || '';
+  document.getElementById('cRemarks').value = c.Remarks || '';
+  document.getElementById('callModal').classList.add('open');
+}
+
+function closeCallModal() { document.getElementById('callModal').classList.remove('open'); }
+
+function clearForm() {
+  ['cName','cContact','cMobile','cDuration','cFollowUp','cExec','cRemarks'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('cDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('cTime').value = new Date().toTimeString().slice(0,5);
+  document.getElementById('cStatus').value = 'Connected';
+  document.getElementById('cType').value = 'Outbound';
+}
+
+function saveCall() {
+  var name = document.getElementById('cName').value.trim();
+  var mobile = document.getElementById('cMobile').value.trim();
+  if (!name || !mobile) { showToast('Customer name and mobile are required.', 'error'); return; }
+
+  var btn = document.getElementById('saveCallBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var callData = {
+    callId: _editCallId,
+    customerName: name, contactPerson: document.getElementById('cContact').value,
+    mobile: mobile, callType: document.getElementById('cType').value,
+    date: document.getElementById('cDate').value, time: document.getElementById('cTime').value,
+    callStatus: document.getElementById('cStatus').value,
+    duration: document.getElementById('cDuration').value,
+    followUpDate: document.getElementById('cFollowUp').value,
+    executive: document.getElementById('cExec').value,
+    remarks: document.getElementById('cRemarks').value
+  };
+
+  var action = _editCallId ? 'updateCall' : 'createCall';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Call';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Call saved.', 'success'); closeCallModal(); loadCalls(); }
+    else showToast(res.message || 'Failed to save.', 'error');
+  }).apiCall(action, { token: getToken(), callData: callData });
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

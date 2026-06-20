@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.report-selector { display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:24px; }
+.report-card {
+  background:var(--bg-card);border:1px solid var(--border);border-radius:14px;
+  padding:18px 16px;cursor:pointer;transition:all 0.2s;text-align:center;
+}
+.report-card:hover { transform:translateY(-2px);border-color:var(--primary); }
+.report-card.active { border-color:var(--primary);background:var(--sidebar-active-bg);box-shadow:0 0 0 2px var(--primary-glow); }
+.report-card-icon { font-size:1.5rem;margin-bottom:8px; }
+.report-card-label { font-size:0.82rem;font-weight:600;color:var(--text-secondary); }
+.date-row { display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:20px; }
+.date-row .form-group { margin:0; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Reports</div>
+      </div>
+
+      <!-- Report type selector -->
+      <div class="report-selector">
+        <div class="report-card active" onclick="selectReport('leads',this)"><div class="report-card-icon">📋</div><div class="report-card-label">Leads</div></div>
+        <div class="report-card" onclick="selectReport('calls',this)"><div class="report-card-icon">📞</div><div class="report-card-label">Calls</div></div>
+        <div class="report-card" onclick="selectReport('followups',this)"><div class="report-card-icon">📅</div><div class="report-card-label">Follow-Ups</div></div>
+        <div class="report-card" onclick="selectReport('payments',this)"><div class="report-card-icon">💰</div><div class="report-card-label">Payments</div></div>
+        <div class="report-card" onclick="selectReport('queries',this)"><div class="report-card-icon">❓</div><div class="report-card-label">Queries</div></div>
+        <div class="report-card" onclick="selectReport('complaints',this)"><div class="report-card-icon">⚠️</div><div class="report-card-label">Complaints</div></div>
+        <div class="report-card" onclick="selectReport('activities',this)"><div class="report-card-icon">📊</div><div class="report-card-label">Activity Log</div></div>
+      </div>
+
+      <!-- Date range + Run -->
+      <div class="date-row">
+        <div class="form-group"><label class="crm-label">From Date</label><input class="crm-input" id="fromDate" type="date" /></div>
+        <div class="form-group"><label class="crm-label">To Date</label><input class="crm-input" id="toDate" type="date" /></div>
+        <button class="btn-primary" onclick="runReport()">▶ Run Report</button>
+        <button class="btn-secondary" onclick="exportReport()">⬇ Export CSV</button>
+      </div>
+
+      <!-- Results -->
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div style="padding:16px 20px;border-bottom:1px solid var(--divider);display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-weight:600;color:var(--text-primary)" id="reportTitle">Leads Report</span>
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="reportCount"></span>
+        </div>
+        <div class="crm-table-wrap">
+          <table class="crm-table" id="reportTable">
+            <thead id="reportHead"></thead>
+            <tbody id="reportBody">
+              <tr><td colspan="20" style="text-align:center;padding:60px;color:var(--text-muted)">Select a report type and click Run Report</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _currentReport = 'leads';
+var _reportData = [];
+
+var REPORT_HEADERS = {
+  leads: ['LeadID','Date','CompanyName','ContactPerson','Mobile','Email','City','Status','Priority','AssignedTo','LeadValue','NextFollowUp'],
+  calls: ['CallID','Date','Time','CustomerName','Mobile','CallType','CallStatus','Duration','Executive','FollowUpDate'],
+  followups: ['FollowUpID','CustomerName','Mobile','FollowUpDate','Status','Executive','Remarks'],
+  payments: ['PaymentID','CustomerName','InvoiceNumber','Amount','PaymentMode','TransactionID','PaymentDate','Status'],
+  queries: ['QueryID','Date','CustomerName','Category','Priority','AssignedTo','Status','ResolutionDate'],
+  complaints: ['ComplaintID','CustomerName','ComplaintType','Severity','AssignedTo','Status','Resolution','ClosureDate'],
+  activities: ['ActivityID','User','Action','Module','Date','Time']
+};
+
+var REPORT_LABELS = {
+  leads:'Leads Report', calls:'Calls Report', followups:'Follow-Ups Report',
+  payments:'Payments Report', queries:'Queries Report', complaints:'Complaints Report', activities:'Activity Log'
+};
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Reports', pageTitle: 'Reports', user: res.data });
+    // Set default date range: this month
+    var now = new Date();
+    var firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+    document.getElementById('fromDate').value = firstDay.toISOString().slice(0,10);
+    document.getElementById('toDate').value = now.toISOString().slice(0,10);
+  }).apiCall('validateSession', { token: getToken() });
+});
+
+function selectReport(type, el) {
+  _currentReport = type;
+  document.querySelectorAll('.report-card').forEach(function(c) { c.classList.remove('active'); });
+  el.classList.add('active');
+  document.getElementById('reportTitle').textContent = REPORT_LABELS[type] || type;
+  document.getElementById('reportBody').innerHTML = '<tr><td colspan="20" style="text-align:center;padding:60px;color:var(--text-muted)">Click Run Report to load data</td></tr>';
+  document.getElementById('reportCount').textContent = '';
+  document.getElementById('reportHead').innerHTML = '';
+  _reportData = [];
+}
+
+function runReport() {
+  var fromDate = document.getElementById('fromDate').value;
+  var toDate = document.getElementById('toDate').value;
+  document.getElementById('reportBody').innerHTML = '<tr><td colspan="20" style="text-align:center;padding:40px;color:var(--text-muted)"><div class="skeleton" style="height:200px;width:100%;border-radius:8px"></div></td></tr>';
+
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { showToast('Report failed: ' + res.message, 'error'); return; }
+    _reportData = res.data.data || [];
+    renderReport(_reportData);
+  }).apiCall('getReport', { token: getToken(), reportType: _currentReport, filters: { fromDate: fromDate, toDate: toDate } });
+}
+
+function renderReport(data) {
+  var headers = REPORT_HEADERS[_currentReport] || [];
+  document.getElementById('reportCount').textContent = data.length + ' record(s)';
+
+  // Headers
+  document.getElementById('reportHead').innerHTML = '<tr>' +
+    headers.map(function(h) { return '<th>' + h.replace(/([A-Z])/g, ' $1').trim() + '</th>'; }).join('') +
+    '</tr>';
+
+  if (data.length === 0) {
+    document.getElementById('reportBody').innerHTML = '<tr><td colspan="' + headers.length + '"><div class="empty-state"><div class="empty-state-icon">📊</div><div class="empty-state-title">No data for selected range</div><div class="empty-state-sub">Try adjusting the date range</div></div></td></tr>';
+    return;
+  }
+
+  document.getElementById('reportBody').innerHTML = data.map(function(row) {
+    return '<tr>' + headers.map(function(h) {
+      var val = row[h];
+      if (val === null || val === undefined || val === '') return '<td style="color:var(--text-muted)">—</td>';
+      return '<td>' + String(val) + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+}
+
+function exportReport() {
+  if (_reportData.length === 0) { showToast('Run a report first.', 'warning'); return; }
+  var headers = REPORT_HEADERS[_currentReport] || [];
+  var csv = headers.join(',') + '\n' + _reportData.map(function(row) {
+    return headers.map(function(h) { return '"' + (row[h] || '') + '"'; }).join(',');
+  }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = _currentReport + '_report_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function onGlobalSearch(val) {}
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

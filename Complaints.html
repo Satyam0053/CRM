@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Complaints — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+.sev-strip { display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-bottom:20px; }
+.sev-card { background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center; }
+.sev-value { font-size:1.5rem;font-weight:700;color:var(--primary-light); }
+.sev-label { font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-top:3px; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Complaint Management</div>
+        <button class="btn-primary" onclick="openAddComplaint()">+ File Complaint</button>
+      </div>
+
+      <!-- Severity strip -->
+      <div class="sev-strip" id="sevStrip">
+        <div class="sev-card skeleton" style="height:72px"></div>
+        <div class="sev-card skeleton" style="height:72px"></div>
+        <div class="sev-card skeleton" style="height:72px"></div>
+      </div>
+
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option>
+        </select>
+        <select class="crm-select" id="severityFilter" onchange="applyFilters()">
+          <option value="">All Severity</option><option>Minor</option><option>Moderate</option><option>Major</option><option>Critical</option>
+        </select>
+      </div>
+
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Complaint ID</th><th>Customer</th><th>Type</th><th>Severity</th>
+                <th>Assigned To</th><th>Status</th><th>Resolution</th><th>Closure Date</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="compTableBody">
+              <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="compCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Complaint Modal -->
+<div class="crm-modal-overlay" id="compModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="compModalTitle">File Complaint</div>
+      <button class="crm-modal-close" onclick="closeCompModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <input type="hidden" id="compId" />
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Customer Name *</label><input class="crm-input" id="compName" placeholder="Customer name" /></div>
+        <div class="form-group"><label class="crm-label">Complaint Type *</label>
+          <select class="crm-select" id="compType"><option>Product Quality</option><option>Delivery</option><option>Payment</option><option>Technical</option><option>Service</option><option>Other</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Severity</label>
+          <select class="crm-select" id="compSev"><option>Minor</option><option selected>Moderate</option><option>Major</option><option>Critical</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Assigned To</label><input class="crm-input" id="compAssigned" placeholder="Executive" /></div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="compStatus"><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Closure Date</label><input class="crm-input" id="compClose" type="date" /></div>
+        <div class="form-group full"><label class="crm-label">Resolution Details</label><textarea class="crm-input" id="compRes" rows="3" placeholder="How was/is the complaint being resolved..." style="resize:vertical"></textarea></div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeCompModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveComplaint()" id="saveCompBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allComp = [];
+var _editCompId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Complaints', pageTitle: 'Complaint Management', user: res.data });
+    loadComplaints();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadComplaints() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allComp = res.data || [];
+    renderSevStrip();
+    applyFilters();
+  }).apiCall('getComplaints', { token: getToken(), filters: {} });
+}
+
+function renderSevStrip() {
+  var c = { Open: 0, 'In Progress': 0, Resolved: 0, Closed: 0, Critical: 0 };
+  _allComp.forEach(function(x) {
+    if (c[x.Status] !== undefined) c[x.Status]++;
+    if (x.Severity === 'Critical') c.Critical++;
+  });
+  document.getElementById('sevStrip').innerHTML =
+    sevCard(c.Open, '🔴 Open') +
+    sevCard(c['In Progress'], '🟡 In Progress') +
+    sevCard(c.Resolved, '🟢 Resolved') +
+    sevCard(c.Closed, '✅ Closed') +
+    sevCard(c.Critical, '🚨 Critical');
+}
+
+function sevCard(val, label) {
+  return '<div class="sev-card"><div class="sev-value">' + val + '</div><div class="sev-label">' + label + '</div></div>';
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var status = document.getElementById('statusFilter').value;
+  var sev = document.getElementById('severityFilter').value;
+  var filtered = _allComp.filter(function(c) {
+    return (!search || (c.CustomerName + c.ComplaintType).toLowerCase().indexOf(search) !== -1) &&
+      (!status || c.Status === status) && (!sev || c.Severity === sev);
+  });
+  renderComplaints(filtered);
+}
+
+function renderComplaints(list) {
+  document.getElementById('compCount').textContent = list.length + ' complaint(s)';
+  var tbody = document.getElementById('compTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="empty-state-icon">📝</div><div class="empty-state-title">No complaints found</div></div></td></tr>';
+    return;
+  }
+  var sevBadge = { Minor:'low', Moderate:'medium', Major:'high', Critical:'critical' };
+  var statusBadge = { Open:'open', 'In Progress':'proposal', Resolved:'active', Closed:'converted' };
+  tbody.innerHTML = list.map(function(c) {
+    return '<tr>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + c.ComplaintID + '</td>' +
+      '<td><strong>' + c.CustomerName + '</strong></td>' +
+      '<td>' + c.ComplaintType + '</td>' +
+      '<td><span class="badge badge-' + (sevBadge[c.Severity] || 'medium') + '">' + c.Severity + '</span></td>' +
+      '<td>' + (c.AssignedTo || '—') + '</td>' +
+      '<td><span class="badge badge-' + (statusBadge[c.Status] || 'open') + '">' + c.Status + '</span></td>' +
+      '<td style="font-size:0.78rem;color:var(--text-muted);max-width:160px">' + (c.Resolution || '—') + '</td>' +
+      '<td>' + (c.ClosureDate || '—') + '</td>' +
+      '<td><button class="btn-icon" onclick="editComplaint(\'' + c.ComplaintID + '\')" title="Update"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddComplaint() {
+  _editCompId = null;
+  document.getElementById('compModalTitle').textContent = 'File Complaint';
+  document.getElementById('compId').value = '';
+  ['compName','compAssigned','compClose','compRes'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('compSev').value = 'Moderate';
+  document.getElementById('compStatus').value = 'Open';
+  document.getElementById('compModal').classList.add('open');
+}
+
+function editComplaint(compId) {
+  var c = _allComp.find(function(x) { return x.ComplaintID === compId; });
+  if (!c) return;
+  _editCompId = compId;
+  document.getElementById('compModalTitle').textContent = 'Update Complaint';
+  document.getElementById('compId').value = compId;
+  document.getElementById('compName').value = c.CustomerName || '';
+  document.getElementById('compType').value = c.ComplaintType || 'Other';
+  document.getElementById('compSev').value = c.Severity || 'Moderate';
+  document.getElementById('compAssigned').value = c.AssignedTo || '';
+  document.getElementById('compStatus').value = c.Status || 'Open';
+  document.getElementById('compClose').value = c.ClosureDate || '';
+  document.getElementById('compRes').value = c.Resolution || '';
+  document.getElementById('compModal').classList.add('open');
+}
+
+function closeCompModal() { document.getElementById('compModal').classList.remove('open'); }
+
+function saveComplaint() {
+  var name = document.getElementById('compName').value.trim();
+  if (!name) { showToast('Customer name is required.', 'error'); return; }
+  var btn = document.getElementById('saveCompBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var d = { complaintId: _editCompId, customerName: name, complaintType: document.getElementById('compType').value,
+    severity: document.getElementById('compSev').value, assignedTo: document.getElementById('compAssigned').value,
+    status: document.getElementById('compStatus').value, closureDate: document.getElementById('compClose').value,
+    resolution: document.getElementById('compRes').value };
+
+  var action = _editCompId ? 'updateComplaint' : 'createComplaint';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Complaint saved.', 'success'); closeCompModal(); loadComplaints(); }
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall(action, { token: getToken(), complaintData: d });
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

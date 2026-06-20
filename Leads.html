@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Leads — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+.status-tabs { display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px; }
+.status-tab { padding:5px 14px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--text-secondary);font-size:0.78rem;font-weight:500;cursor:pointer;transition:all 0.15s;font-family:inherit; }
+.status-tab:hover { background:var(--bg-card-hover); }
+.status-tab.active { background:var(--primary);border-color:var(--primary);color:white; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Lead Management</div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn-secondary" onclick="exportLeads()">⬇ Export</button>
+          <button class="btn-primary" onclick="openAddLead()">+ Add Lead</button>
+        </div>
+      </div>
+
+      <!-- Status tabs -->
+      <div class="status-tabs" id="statusTabs">
+        <button class="status-tab active" onclick="filterByStatus('',this)">All</button>
+        <button class="status-tab" onclick="filterByStatus('New',this)">New</button>
+        <button class="status-tab" onclick="filterByStatus('Contacted',this)">Contacted</button>
+        <button class="status-tab" onclick="filterByStatus('Interested',this)">Interested</button>
+        <button class="status-tab" onclick="filterByStatus('Follow-Up',this)">Follow-Up</button>
+        <button class="status-tab" onclick="filterByStatus('Proposal Sent',this)">Proposal</button>
+        <button class="status-tab" onclick="filterByStatus('Negotiation',this)">Negotiation</button>
+        <button class="status-tab" onclick="filterByStatus('Converted',this)">Converted</button>
+        <button class="status-tab" onclick="filterByStatus('Lost',this)">Lost</button>
+      </div>
+
+      <!-- Filter bar -->
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search leads..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="priorityFilter" onchange="applyFilters()">
+          <option value="">All Priority</option>
+          <option>Low</option><option>Medium</option><option>High</option><option>Critical</option>
+        </select>
+      </div>
+
+      <!-- Table -->
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Lead ID</th><th>Company</th><th>Contact</th><th>Mobile</th>
+                <th>Source</th><th>Value (₹)</th><th>Priority</th>
+                <th>Assigned To</th><th>Status</th><th>Next Follow-Up</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody">
+              <tr><td colspan="11" style="text-align:center;padding:40px;color:var(--text-muted);">Loading leads...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="leadsPagination" style="padding:16px;border-top:1px solid var(--divider);display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="leadsCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add/Edit Lead Modal -->
+<div class="crm-modal-overlay" id="leadModal">
+  <div class="crm-modal" style="max-width:680px">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="leadModalTitle">Add Lead</div>
+      <button class="crm-modal-close" onclick="closeLeadModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Company Name *</label><input class="crm-input" id="lCompany" placeholder="Company name" /></div>
+        <div class="form-group"><label class="crm-label">Contact Person *</label><input class="crm-input" id="lContact" placeholder="Full name" /></div>
+        <div class="form-group"><label class="crm-label">Mobile *</label><input class="crm-input" id="lMobile" placeholder="10-digit mobile" /></div>
+        <div class="form-group"><label class="crm-label">Email</label><input class="crm-input" id="lEmail" placeholder="email@company.com" type="email" /></div>
+        <div class="form-group"><label class="crm-label">City</label><input class="crm-input" id="lCity" placeholder="City" /></div>
+        <div class="form-group"><label class="crm-label">State</label><input class="crm-input" id="lState" placeholder="State" /></div>
+        <div class="form-group"><label class="crm-label">Source</label>
+          <select class="crm-select" id="lSource"><option>Website</option><option>Referral</option><option>Cold Call</option><option>Trade Show</option><option>Social Media</option><option>Email Campaign</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Lead Type</label>
+          <select class="crm-select" id="lType"><option>B2B</option><option>B2C</option><option>Government</option><option>Institutional</option></select>
+        </div>
+        <div class="form-group full"><label class="crm-label">Product Interest</label><input class="crm-input" id="lProduct" placeholder="Product or service they are interested in" /></div>
+        <div class="form-group"><label class="crm-label">Lead Value (₹)</label><input class="crm-input" id="lValue" type="number" placeholder="0" /></div>
+        <div class="form-group"><label class="crm-label">Priority</label>
+          <select class="crm-select" id="lPriority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="lStatus"><option>New</option><option>Contacted</option><option>Interested</option><option>Follow-Up</option><option>Proposal Sent</option><option>Negotiation</option><option>Converted</option><option>Lost</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Assigned To</label><input class="crm-input" id="lAssigned" placeholder="Executive name" /></div>
+        <div class="form-group"><label class="crm-label">Next Follow-Up</label><input class="crm-input" id="lFollowUp" type="date" /></div>
+        <div class="form-group full"><label class="crm-label">Remarks</label><textarea class="crm-input" id="lRemarks" rows="3" placeholder="Additional notes..." style="resize:vertical"></textarea></div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeLeadModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveLead()" id="saveLeadBtn">Save Lead</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+
+<script>
+var _allLeads = [];
+var _statusFilter = '';
+var _editLeadId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Leads', pageTitle: 'Lead Management', user: res.data });
+    loadLeads();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadLeads() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { showToast('Failed to load leads.', 'error'); return; }
+    _allLeads = res.data || [];
+    renderLeads(_allLeads);
+  }).apiCall('getLeads', { token: getToken(), filters: {} });
+}
+
+function filterByStatus(status, btn) {
+  _statusFilter = status;
+  document.querySelectorAll('.status-tab').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+  applyFilters();
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var priority = document.getElementById('priorityFilter').value;
+  var filtered = _allLeads.filter(function(l) {
+    var matchStatus = !_statusFilter || l.Status === _statusFilter;
+    var matchPriority = !priority || l.Priority === priority;
+    var matchSearch = !search || (l.CompanyName + l.ContactPerson + l.Mobile + l.Email).toLowerCase().indexOf(search) !== -1;
+    return matchStatus && matchPriority && matchSearch;
+  });
+  renderLeads(filtered);
+}
+
+function renderLeads(leads) {
+  var tbody = document.getElementById('leadsTableBody');
+  document.getElementById('leadsCount').textContent = leads.length + ' lead(s)';
+
+  if (leads.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="11"><div class="empty-state"><div class="empty-state-icon">📋</div><div class="empty-state-title">No leads found</div><div class="empty-state-sub">Add a new lead to get started</div></div></td></tr>';
+    return;
+  }
+
+  var statusBadgeMap = { 'New':'new','Contacted':'contacted','Interested':'interested','Follow-Up':'followup','Proposal Sent':'proposal','Negotiation':'negotiation','Converted':'converted','Lost':'lost' };
+  var priorityBadgeMap = { 'Low':'low','Medium':'medium','High':'high','Critical':'critical' };
+
+  tbody.innerHTML = leads.map(function(l) {
+    var sb = statusBadgeMap[l.Status] || 'new';
+    var pb = priorityBadgeMap[l.Priority] || 'medium';
+    return '<tr>' +
+      '<td><span style="font-size:0.75rem;color:var(--text-muted)">' + l.LeadID + '</span></td>' +
+      '<td><strong style="color:var(--text-primary)">' + l.CompanyName + '</strong></td>' +
+      '<td>' + l.ContactPerson + '</td>' +
+      '<td>' + l.Mobile + '</td>' +
+      '<td>' + l.Source + '</td>' +
+      '<td>₹' + (parseInt(l.LeadValue || 0)).toLocaleString('en-IN') + '</td>' +
+      '<td><span class="badge badge-' + pb + '">' + l.Priority + '</span></td>' +
+      '<td>' + l.AssignedTo + '</td>' +
+      '<td><span class="badge badge-' + sb + '">' + l.Status + '</span></td>' +
+      '<td>' + (l.NextFollowUp || '—') + '</td>' +
+      '<td><div style="display:flex;gap:6px;">' +
+      '<button class="btn-icon" onclick="editLead(\'' + l.LeadID + '\')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>' +
+      (canDelete() ? '<button class="btn-icon" onclick="deleteLead(\'' + l.LeadID + '\')" title="Delete" style="color:#ef4444;border-color:rgba(239,68,68,0.3)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>' : '') +
+      '</div></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function canDelete() { return window._crmUser && window._crmUser.role === 'Super Admin'; }
+
+function openAddLead() {
+  _editLeadId = null;
+  document.getElementById('leadModalTitle').textContent = 'Add New Lead';
+  clearLeadForm();
+  document.getElementById('leadModal').classList.add('open');
+}
+
+function editLead(leadId) {
+  var lead = _allLeads.find(function(l) { return l.LeadID === leadId; });
+  if (!lead) return;
+  _editLeadId = leadId;
+  document.getElementById('leadModalTitle').textContent = 'Edit Lead';
+  document.getElementById('lCompany').value = lead.CompanyName || '';
+  document.getElementById('lContact').value = lead.ContactPerson || '';
+  document.getElementById('lMobile').value = lead.Mobile || '';
+  document.getElementById('lEmail').value = lead.Email || '';
+  document.getElementById('lCity').value = lead.City || '';
+  document.getElementById('lState').value = lead.State || '';
+  document.getElementById('lSource').value = lead.Source || 'Website';
+  document.getElementById('lType').value = lead.LeadType || 'B2B';
+  document.getElementById('lProduct').value = lead.ProductInterest || '';
+  document.getElementById('lValue').value = lead.LeadValue || '';
+  document.getElementById('lPriority').value = lead.Priority || 'Medium';
+  document.getElementById('lStatus').value = lead.Status || 'New';
+  document.getElementById('lAssigned').value = lead.AssignedTo || '';
+  document.getElementById('lFollowUp').value = lead.NextFollowUp || '';
+  document.getElementById('lRemarks').value = lead.Remarks || '';
+  document.getElementById('leadModal').classList.add('open');
+}
+
+function closeLeadModal() {
+  document.getElementById('leadModal').classList.remove('open');
+}
+
+function clearLeadForm() {
+  ['lCompany','lContact','lMobile','lEmail','lCity','lState','lProduct','lValue','lAssigned','lFollowUp','lRemarks'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('lStatus').value = 'New';
+  document.getElementById('lPriority').value = 'Medium';
+}
+
+function saveLead() {
+  var companyName = document.getElementById('lCompany').value.trim();
+  var contactPerson = document.getElementById('lContact').value.trim();
+  var mobile = document.getElementById('lMobile').value.trim();
+  if (!companyName || !contactPerson || !mobile) {
+    showToast('Company name, contact person, and mobile are required.', 'error');
+    return;
+  }
+
+  var btn = document.getElementById('saveLeadBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var payload = {
+    token: getToken(),
+    leadData: {
+      leadId: _editLeadId,
+      companyName: companyName, contactPerson: contactPerson, mobile: mobile,
+      email: document.getElementById('lEmail').value,
+      city: document.getElementById('lCity').value,
+      state: document.getElementById('lState').value,
+      source: document.getElementById('lSource').value,
+      leadType: document.getElementById('lType').value,
+      productInterest: document.getElementById('lProduct').value,
+      leadValue: document.getElementById('lValue').value || 0,
+      priority: document.getElementById('lPriority').value,
+      status: document.getElementById('lStatus').value,
+      assignedTo: document.getElementById('lAssigned').value,
+      nextFollowUp: document.getElementById('lFollowUp').value,
+      remarks: document.getElementById('lRemarks').value
+    }
+  };
+
+  var action = _editLeadId ? 'updateLead' : 'createLead';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Lead';
+    var res = JSON.parse(result);
+    if (res.success) {
+      showToast(_editLeadId ? 'Lead updated.' : 'Lead created.', 'success');
+      closeLeadModal();
+      loadLeads();
+    } else {
+      showToast(res.message || 'Failed to save lead.', 'error');
+    }
+  }).apiCall(action, payload);
+}
+
+function deleteLead(leadId) {
+  if (!confirm('Delete lead ' + leadId + '? This cannot be undone.')) return;
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Lead deleted.', 'success'); loadLeads(); }
+    else showToast(res.message || 'Delete failed.', 'error');
+  }).apiCall('deleteLead', { token: getToken(), leadId: leadId });
+}
+
+function exportLeads() {
+  var headers = ['LeadID','CompanyName','ContactPerson','Mobile','Email','City','State','Source','LeadType','ProductInterest','LeadValue','Priority','AssignedTo','Status','NextFollowUp','Remarks'];
+  var csv = headers.join(',') + '\n' + _allLeads.map(function(l) {
+    return headers.map(function(h) { return '"' + (l[h] || '') + '"'; }).join(',');
+  }).join('\n');
+  var blob = new Blob([csv], { type: 'text/csv' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'leads_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

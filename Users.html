@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>User Management — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+.user-avatar-sm {
+  width:32px;height:32px;border-radius:8px;
+  background:var(--gradient-hero);
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:0.8rem;font-weight:700;color:white;vertical-align:middle;margin-right:8px;
+}
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">User Management</div>
+        <button class="btn-primary" onclick="openAddUser()">+ Add User</button>
+      </div>
+
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search users..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="roleFilter" onchange="applyFilters()">
+          <option value="">All Roles</option>
+          <option>Super Admin</option><option>Admin</option><option>CRM Manager</option>
+          <option>CRM Executive</option><option>Viewer</option>
+        </select>
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option><option>Active</option><option>Inactive</option>
+        </select>
+      </div>
+
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Employee ID</th><th>Name</th><th>Username</th><th>Department</th>
+                <th>Designation</th><th>Role</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody">
+              <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="userCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add/Edit User Modal -->
+<div class="crm-modal-overlay" id="userModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="userModalTitle">Add User</div>
+      <button class="crm-modal-close" onclick="closeUserModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <input type="hidden" id="uEmpIdHidden" />
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Employee ID *</label><input class="crm-input" id="uEmpId" placeholder="EMP002" /></div>
+        <div class="form-group"><label class="crm-label">Full Name *</label><input class="crm-input" id="uName" placeholder="Full name" /></div>
+        <div class="form-group"><label class="crm-label">Username *</label><input class="crm-input" id="uUsername" placeholder="login username" /></div>
+        <div class="form-group"><label class="crm-label">Email</label><input class="crm-input" id="uEmail" type="email" placeholder="user@company.com" /></div>
+        <div class="form-group"><label class="crm-label">Mobile</label><input class="crm-input" id="uMobile" placeholder="Mobile number" /></div>
+        <div class="form-group"><label class="crm-label">Department</label>
+          <select class="crm-select" id="uDept">
+            <option>Sales</option><option>Marketing</option><option>Support</option><option>Operations</option><option>Management</option><option>Finance</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="crm-label">Designation</label>
+          <select class="crm-select" id="uDesig">
+            <option>Executive</option><option>Senior Executive</option><option>Manager</option><option>Senior Manager</option><option>Director</option><option>Analyst</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="crm-label">Role *</label>
+          <select class="crm-select" id="uRole">
+            <option>Super Admin</option><option>Admin</option><option>CRM Manager</option><option selected>CRM Executive</option><option>Viewer</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="uStatus"><option>Active</option><option>Inactive</option></select>
+        </div>
+      </div>
+      <div style="margin-top:12px;padding:12px;background:var(--bg-card);border-radius:10px;border:1px solid var(--border);">
+        <p style="font-size:0.8rem;color:var(--text-muted)">ℹ New users get default password: <strong style="color:var(--primary-light)">Welcome@123</strong> — they must change it on first login.</p>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeUserModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveUser()" id="saveUserBtn">Save User</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allUsers = [];
+var _isEdit = false;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    if (['Super Admin','Admin'].indexOf(res.data.role) === -1) { showToast('Access denied.', 'error'); setTimeout(function() { navigate('Dashboard'); }, 1200); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Users', pageTitle: 'User Management', user: res.data });
+    loadUsers();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadUsers() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allUsers = res.data || [];
+    applyFilters();
+  }).apiCall('getUsers', { token: getToken() });
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var role = document.getElementById('roleFilter').value;
+  var status = document.getElementById('statusFilter').value;
+  var filtered = _allUsers.filter(function(u) {
+    return (!search || (u.Name + u.Username + u.EmployeeID).toLowerCase().indexOf(search) !== -1) &&
+      (!role || u.Role === role) && (!status || u.Status === status);
+  });
+  renderUsers(filtered);
+}
+
+function renderUsers(list) {
+  document.getElementById('userCount').textContent = list.length + ' user(s)';
+  var tbody = document.getElementById('usersTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-state-icon">👤</div><div class="empty-state-title">No users found</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(function(u) {
+    var initials = (u.Name || 'U').charAt(0).toUpperCase();
+    return '<tr>' +
+      '<td style="font-weight:600;font-size:0.82rem">' + u.EmployeeID + '</td>' +
+      '<td><span class="user-avatar-sm">' + initials + '</span>' + u.Name + '</td>' +
+      '<td style="color:var(--text-muted)">' + u.Username + '</td>' +
+      '<td>' + (u.Department || '—') + '</td>' +
+      '<td>' + (u.Designation || '—') + '</td>' +
+      '<td><span class="badge badge-medium">' + u.Role + '</span></td>' +
+      '<td><span class="badge badge-' + (u.Status === 'Active' ? 'active' : 'inactive') + '">' + u.Status + '</span></td>' +
+      '<td>' +
+      '<div style="display:flex;gap:6px;">' +
+      '<button class="btn-icon" onclick="editUser(\'' + u.EmployeeID + '\')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>' +
+      '<button class="btn-icon" onclick="resetPwd(\'' + u.EmployeeID + '\')" title="Reset password" style="color:var(--primary-light)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg></button>' +
+      '<button class="btn-icon" onclick="toggleStatus(\'' + u.EmployeeID + '\',\'' + (u.Status === 'Active' ? 'Inactive' : 'Active') + '\')" title="Toggle status" style="color:' + (u.Status === 'Active' ? '#ef4444' : '#10b981') + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z"/></svg></button>' +
+      '</div></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddUser() {
+  _isEdit = false;
+  document.getElementById('userModalTitle').textContent = 'Add New User';
+  document.getElementById('uEmpIdHidden').value = '';
+  document.getElementById('uEmpId').value = '';
+  document.getElementById('uEmpId').readOnly = false;
+  ['uName','uUsername','uEmail','uMobile'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('uRole').value = 'CRM Executive';
+  document.getElementById('uStatus').value = 'Active';
+  document.getElementById('userModal').classList.add('open');
+}
+
+function editUser(empId) {
+  var u = _allUsers.find(function(x) { return x.EmployeeID === empId; });
+  if (!u) return;
+  _isEdit = true;
+  document.getElementById('userModalTitle').textContent = 'Edit User';
+  document.getElementById('uEmpIdHidden').value = empId;
+  document.getElementById('uEmpId').value = empId;
+  document.getElementById('uEmpId').readOnly = true;
+  document.getElementById('uName').value = u.Name || '';
+  document.getElementById('uUsername').value = u.Username || '';
+  document.getElementById('uEmail').value = u.Email || '';
+  document.getElementById('uMobile').value = u.Mobile || '';
+  document.getElementById('uDept').value = u.Department || 'Sales';
+  document.getElementById('uDesig').value = u.Designation || 'Executive';
+  document.getElementById('uRole').value = u.Role || 'CRM Executive';
+  document.getElementById('uStatus').value = u.Status || 'Active';
+  document.getElementById('userModal').classList.add('open');
+}
+
+function closeUserModal() { document.getElementById('userModal').classList.remove('open'); }
+
+function saveUser() {
+  var empId = _isEdit ? document.getElementById('uEmpIdHidden').value : document.getElementById('uEmpId').value.trim();
+  var name = document.getElementById('uName').value.trim();
+  var username = document.getElementById('uUsername').value.trim();
+  if (!empId || !name || !username) { showToast('Employee ID, name, and username are required.', 'error'); return; }
+
+  var btn = document.getElementById('saveUserBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var d = { employeeId: empId, name: name, username: username,
+    email: document.getElementById('uEmail').value, mobile: document.getElementById('uMobile').value,
+    department: document.getElementById('uDept').value, designation: document.getElementById('uDesig').value,
+    role: document.getElementById('uRole').value, status: document.getElementById('uStatus').value };
+
+  var action = _isEdit ? 'updateUser' : 'createUser';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save User';
+    var res = JSON.parse(result);
+    if (res.success) { showToast(res.message || 'User saved.', 'success'); closeUserModal(); loadUsers(); }
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall(action, { token: getToken(), userData: d });
+}
+
+function resetPwd(empId) {
+  if (!confirm('Reset password for ' + empId + '?')) return;
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (res.success) showToast('Password reset to: ' + res.data.newPassword, 'success');
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall('resetPassword', { token: getToken(), employeeId: empId });
+}
+
+function toggleStatus(empId, newStatus) {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Status updated.', 'success'); loadUsers(); }
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall('toggleUserStatus', { token: getToken(), employeeId: empId, status: newStatus });
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

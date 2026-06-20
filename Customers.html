@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customers — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:240px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Customer Database</div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn-secondary" onclick="exportCustomers()">⬇ Export</button>
+          <button class="btn-primary" onclick="openAddCustomer()">+ Add Customer</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search customers..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option><option>Active</option><option>Inactive</option>
+        </select>
+      </div>
+
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Cust ID</th><th>Company</th><th>Contact Person</th><th>Mobile</th>
+                <th>Email</th><th>City</th><th>GST No.</th><th>Type</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="custTableBody">
+              <tr><td colspan="10" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="custCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="crm-modal-overlay" id="custModal">
+  <div class="crm-modal" style="max-width:620px">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="custModalTitle">Add Customer</div>
+      <button class="crm-modal-close" onclick="closeCustModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Company Name *</label><input class="crm-input" id="cuComp" placeholder="Company name" /></div>
+        <div class="form-group"><label class="crm-label">Contact Person *</label><input class="crm-input" id="cuContact" placeholder="Full name" /></div>
+        <div class="form-group"><label class="crm-label">Mobile *</label><input class="crm-input" id="cuMobile" placeholder="Mobile number" /></div>
+        <div class="form-group"><label class="crm-label">Email</label><input class="crm-input" id="cuEmail" type="email" placeholder="email@company.com" /></div>
+        <div class="form-group full"><label class="crm-label">Address</label><input class="crm-input" id="cuAddress" placeholder="Street address" /></div>
+        <div class="form-group"><label class="crm-label">City</label><input class="crm-input" id="cuCity" placeholder="City" /></div>
+        <div class="form-group"><label class="crm-label">State</label><input class="crm-input" id="cuState" placeholder="State" /></div>
+        <div class="form-group"><label class="crm-label">Pincode</label><input class="crm-input" id="cuPin" placeholder="Pincode" /></div>
+        <div class="form-group"><label class="crm-label">GST Number</label><input class="crm-input" id="cuGst" placeholder="GST number" /></div>
+        <div class="form-group"><label class="crm-label">Customer Type</label>
+          <select class="crm-select" id="cuType"><option>Regular</option><option>Premium</option><option>VIP</option><option>Dealer</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="cuStatus"><option>Active</option><option>Inactive</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeCustModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveCustomer()" id="saveCustBtn">Save Customer</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allCustomers = [];
+var _editCustId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Customers', pageTitle: 'Customer Database', user: res.data });
+    loadCustomers();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadCustomers() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allCustomers = res.data || [];
+    applyFilters();
+  }).apiCall('getCustomers', { token: getToken(), filters: {} });
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var status = document.getElementById('statusFilter').value;
+  var filtered = _allCustomers.filter(function(c) {
+    var ms = !search || (c.CompanyName + c.ContactPerson + c.Mobile + c.Email).toLowerCase().indexOf(search) !== -1;
+    var mst = !status || c.Status === status;
+    return ms && mst;
+  });
+  renderCustomers(filtered);
+}
+
+function renderCustomers(list) {
+  document.getElementById('custCount').textContent = list.length + ' customer(s)';
+  var tbody = document.getElementById('custTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10"><div class="empty-state"><div class="empty-state-icon">👥</div><div class="empty-state-title">No customers yet</div><div class="empty-state-sub">Add customers or convert leads</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(function(c) {
+    return '<tr>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + c.CustomerID + '</td>' +
+      '<td><strong>' + c.CompanyName + '</strong></td>' +
+      '<td>' + c.ContactPerson + '</td>' +
+      '<td>' + c.Mobile + '</td>' +
+      '<td style="font-size:0.82rem">' + (c.Email || '—') + '</td>' +
+      '<td>' + (c.City || '—') + '</td>' +
+      '<td style="font-size:0.78rem;color:var(--text-muted)">' + (c.GST || '—') + '</td>' +
+      '<td><span class="badge badge-medium">' + (c.CustomerType || '—') + '</span></td>' +
+      '<td><span class="badge badge-' + (c.Status === 'Active' ? 'active' : 'inactive') + '">' + c.Status + '</span></td>' +
+      '<td><button class="btn-icon" onclick="editCustomer(\'' + c.CustomerID + '\')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddCustomer() {
+  _editCustId = null;
+  document.getElementById('custModalTitle').textContent = 'Add Customer';
+  ['cuComp','cuContact','cuMobile','cuEmail','cuAddress','cuCity','cuState','cuPin','cuGst'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('cuType').value = 'Regular';
+  document.getElementById('cuStatus').value = 'Active';
+  document.getElementById('custModal').classList.add('open');
+}
+
+function editCustomer(custId) {
+  var c = _allCustomers.find(function(x) { return x.CustomerID === custId; });
+  if (!c) return;
+  _editCustId = custId;
+  document.getElementById('custModalTitle').textContent = 'Edit Customer';
+  document.getElementById('cuComp').value = c.CompanyName || '';
+  document.getElementById('cuContact').value = c.ContactPerson || '';
+  document.getElementById('cuMobile').value = c.Mobile || '';
+  document.getElementById('cuEmail').value = c.Email || '';
+  document.getElementById('cuAddress').value = c.Address || '';
+  document.getElementById('cuCity').value = c.City || '';
+  document.getElementById('cuState').value = c.State || '';
+  document.getElementById('cuPin').value = c.Pincode || '';
+  document.getElementById('cuGst').value = c.GST || '';
+  document.getElementById('cuType').value = c.CustomerType || 'Regular';
+  document.getElementById('cuStatus').value = c.Status || 'Active';
+  document.getElementById('custModal').classList.add('open');
+}
+
+function closeCustModal() { document.getElementById('custModal').classList.remove('open'); }
+
+function saveCustomer() {
+  var comp = document.getElementById('cuComp').value.trim();
+  var contact = document.getElementById('cuContact').value.trim();
+  var mobile = document.getElementById('cuMobile').value.trim();
+  if (!comp || !contact || !mobile) { showToast('Company, contact person and mobile are required.', 'error'); return; }
+
+  var btn = document.getElementById('saveCustBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var d = { customerId: _editCustId, companyName: comp, contactPerson: contact, mobile: mobile,
+    email: document.getElementById('cuEmail').value, address: document.getElementById('cuAddress').value,
+    city: document.getElementById('cuCity').value, state: document.getElementById('cuState').value,
+    pincode: document.getElementById('cuPin').value, gst: document.getElementById('cuGst').value,
+    customerType: document.getElementById('cuType').value, status: document.getElementById('cuStatus').value };
+
+  var action = _editCustId ? 'updateCustomer' : 'createCustomer';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Customer';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Customer saved.', 'success'); closeCustModal(); loadCustomers(); }
+    else showToast(res.message || 'Failed to save.', 'error');
+  }).apiCall(action, { token: getToken(), customerData: d });
+}
+
+function exportCustomers() {
+  var headers = ['CustomerID','CompanyName','ContactPerson','Mobile','Email','Address','City','State','Pincode','GST','CustomerType','Status'];
+  var csv = headers.join(',') + '\n' + _allCustomers.map(function(c) {
+    return headers.map(function(h) { return '"' + (c[h] || '') + '"'; }).join(',');
+  }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'customers_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

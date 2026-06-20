@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settings — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.settings-grid { display:grid;grid-template-columns:1fr 1fr;gap:20px; }
+.settings-section-title { font-size:0.9rem;font-weight:700;color:var(--text-primary);margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--divider); }
+.form-group { margin-bottom:16px; }
+.info-banner {
+  background:var(--sidebar-active-bg);border:1px solid var(--primary-glow);border-radius:12px;
+  padding:14px 18px;margin-bottom:20px;font-size:0.85rem;color:var(--primary-light);
+}
+.change-pwd-form { margin-top:8px; }
+@media(max-width:700px) { .settings-grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">System Settings</div>
+        <button class="btn-primary" onclick="saveAllSettings()" id="saveSettingsBtn">Save Settings</button>
+      </div>
+
+      <div class="info-banner">ℹ Settings changes apply system-wide for all users. Only Admins can edit settings.</div>
+
+      <div class="settings-grid">
+        <!-- Company Settings -->
+        <div class="crm-card">
+          <div class="settings-section-title">🏢 Company Profile</div>
+          <div class="form-group"><label class="crm-label">Company Name</label><input class="crm-input" id="sCompany" placeholder="Your company name" /></div>
+          <div class="form-group"><label class="crm-label">Company Email</label><input class="crm-input" id="sEmail" type="email" placeholder="admin@company.com" /></div>
+          <div class="form-group"><label class="crm-label">Company Phone</label><input class="crm-input" id="sPhone" placeholder="+91 9999999999" /></div>
+          <div class="form-group"><label class="crm-label">Company Address</label><textarea class="crm-input" id="sAddress" rows="3" placeholder="Full address" style="resize:vertical"></textarea></div>
+          <div class="form-group"><label class="crm-label">GST Number</label><input class="crm-input" id="sGst" placeholder="GST number" /></div>
+          <div class="form-group"><label class="crm-label">Financial Year Start</label>
+            <select class="crm-select" id="sFyStart"><option>April</option><option>January</option><option>July</option><option>October</option></select>
+          </div>
+        </div>
+
+        <!-- Dropdown Config -->
+        <div class="crm-card">
+          <div class="settings-section-title">🗂️ Dropdown Configurations</div>
+          <div class="form-group">
+            <label class="crm-label">Departments <span style="font-weight:400;color:var(--text-muted)">(comma-separated)</span></label>
+            <textarea class="crm-input" id="sDepts" rows="2" placeholder="Sales,Marketing,Support" style="resize:vertical"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="crm-label">Designations <span style="font-weight:400;color:var(--text-muted)">(comma-separated)</span></label>
+            <textarea class="crm-input" id="sDesigs" rows="2" placeholder="Executive,Manager,Director" style="resize:vertical"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="crm-label">Lead Sources <span style="font-weight:400;color:var(--text-muted)">(comma-separated)</span></label>
+            <textarea class="crm-input" id="sLeadSources" rows="2" placeholder="Website,Referral,Cold Call" style="resize:vertical"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="crm-label">Query Categories <span style="font-weight:400;color:var(--text-muted)">(comma-separated)</span></label>
+            <textarea class="crm-input" id="sQueryCats" rows="2" placeholder="Pricing,Product Info,General" style="resize:vertical"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="crm-label">Complaint Types <span style="font-weight:400;color:var(--text-muted)">(comma-separated)</span></label>
+            <textarea class="crm-input" id="sComplaintTypes" rows="2" placeholder="Product Quality,Delivery,Technical" style="resize:vertical"></textarea>
+          </div>
+        </div>
+
+        <!-- Change Password -->
+        <div class="crm-card">
+          <div class="settings-section-title">🔐 Change My Password</div>
+          <div class="form-group"><label class="crm-label">Current Password</label><input class="crm-input" id="pwdOld" type="password" placeholder="Current password" /></div>
+          <div class="form-group"><label class="crm-label">New Password</label><input class="crm-input" id="pwdNew" type="password" placeholder="Min 8 characters" /></div>
+          <div class="form-group"><label class="crm-label">Confirm New Password</label><input class="crm-input" id="pwdConfirm" type="password" placeholder="Retype new password" /></div>
+          <button class="btn-primary" onclick="changePassword()" id="changePwdBtn">Update Password</button>
+        </div>
+
+        <!-- System Info -->
+        <div class="crm-card">
+          <div class="settings-section-title">ℹ️ System Information</div>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--divider);">
+              <span style="font-size:0.82rem;color:var(--text-muted)">Application</span>
+              <span style="font-size:0.82rem;color:var(--text-primary);font-weight:600">Enterprise CRM</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--divider);">
+              <span style="font-size:0.82rem;color:var(--text-muted)">Version</span>
+              <span class="badge badge-active">v1.0.0</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--divider);">
+              <span style="font-size:0.82rem;color:var(--text-muted)">Platform</span>
+              <span style="font-size:0.82rem;color:var(--text-primary)">Google Apps Script</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--divider);">
+              <span style="font-size:0.82rem;color:var(--text-muted)">Database</span>
+              <span style="font-size:0.82rem;color:var(--text-primary)">Google Sheets</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:10px 0;">
+              <span style="font-size:0.82rem;color:var(--text-muted)">Logged In As</span>
+              <span style="font-size:0.82rem;color:var(--primary-light);font-weight:600" id="sysLoggedInAs">—</span>
+            </div>
+          </div>
+
+          <div style="margin-top:20px;padding:14px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;">
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">🎨 Active Theme</div>
+            <div style="font-size:0.9rem;font-weight:600;color:var(--primary-light)" id="sysActiveTheme">—</div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <button class="btn-secondary" style="width:100%;justify-content:center;" onclick="navigate('Dashboard')">← Back to Dashboard</button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Settings', pageTitle: 'Settings', user: res.data });
+    document.getElementById('sysLoggedInAs').textContent = res.data.name + ' (' + res.data.role + ')';
+    document.getElementById('sysActiveTheme').textContent = res.data.theme || 'Royal Blue';
+    // Only admins can save settings
+    if (['Super Admin','Admin'].indexOf(res.data.role) === -1) {
+      document.getElementById('saveSettingsBtn').style.display = 'none';
+      document.querySelectorAll('.crm-input, .crm-select').forEach(function(el) { el.readOnly = true; el.disabled = true; });
+    }
+    loadSettings();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadSettings() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    var s = res.data || {};
+    document.getElementById('sCompany').value = s.companyName || 'Enterprise CRM';
+    document.getElementById('sEmail').value = s.companyEmail || '';
+    document.getElementById('sPhone').value = s.companyPhone || '';
+    document.getElementById('sAddress').value = s.companyAddress || '';
+    document.getElementById('sGst').value = s.companyGst || '';
+    document.getElementById('sDepts').value = s.departments || 'Sales,Marketing,Support,Operations,Management';
+    document.getElementById('sDesigs').value = s.designations || 'Executive,Manager,Director,Analyst,Lead';
+    document.getElementById('sLeadSources').value = s.leadSources || 'Website,Referral,Cold Call,Trade Show,Social Media';
+    document.getElementById('sQueryCats').value = s.queryCategories || 'Pricing,Product Info,Availability,After Sales,General';
+    document.getElementById('sComplaintTypes').value = s.complaintCategories || 'Product Quality,Delivery,Payment,Technical,Service';
+  }).apiCall('getSettings', { token: getToken() });
+}
+
+function saveAllSettings() {
+  var btn = document.getElementById('saveSettingsBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  var d = {
+    companyName: document.getElementById('sCompany').value,
+    companyEmail: document.getElementById('sEmail').value,
+    companyPhone: document.getElementById('sPhone').value,
+    companyAddress: document.getElementById('sAddress').value,
+    companyGst: document.getElementById('sGst').value,
+    departments: document.getElementById('sDepts').value,
+    designations: document.getElementById('sDesigs').value,
+    leadSources: document.getElementById('sLeadSources').value,
+    queryCategories: document.getElementById('sQueryCats').value,
+    complaintCategories: document.getElementById('sComplaintTypes').value,
+    fyStart: document.getElementById('sFyStart').value
+  };
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Settings';
+    var res = JSON.parse(result);
+    if (res.success) showToast('Settings saved.', 'success');
+    else showToast(res.message || 'Save failed.', 'error');
+  }).apiCall('saveSettings', { token: getToken(), settingsData: d });
+}
+
+function changePassword() {
+  var old = document.getElementById('pwdOld').value;
+  var nw = document.getElementById('pwdNew').value;
+  var conf = document.getElementById('pwdConfirm').value;
+  if (!old || !nw) { showToast('Fill in all password fields.', 'error'); return; }
+  if (nw !== conf) { showToast('New passwords do not match.', 'error'); return; }
+  if (nw.length < 8) { showToast('Password must be at least 8 characters.', 'error'); return; }
+  var btn = document.getElementById('changePwdBtn');
+  btn.disabled = true; btn.textContent = 'Updating...';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Update Password';
+    var res = JSON.parse(result);
+    if (res.success) {
+      showToast('Password changed.', 'success');
+      document.getElementById('pwdOld').value = '';
+      document.getElementById('pwdNew').value = '';
+      document.getElementById('pwdConfirm').value = '';
+    } else showToast(res.message || 'Failed.', 'error');
+  }).apiCall('changePassword', { token: getToken(), oldPassword: old, newPassword: nw });
+}
+
+function onGlobalSearch(val) {}
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

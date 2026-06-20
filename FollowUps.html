@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Follow-Ups — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.indicator-strip { display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap; }
+.indicator-card {
+  flex:1; min-width:130px;
+  background:var(--bg-card);border:1px solid var(--border);border-radius:12px;
+  padding:14px 16px;cursor:pointer;transition:all 0.2s;text-align:center;
+}
+.indicator-card:hover { transform:translateY(-2px); }
+.indicator-card.overdue { border-color:rgba(239,68,68,0.4); }
+.indicator-card.today { border-color:rgba(245,158,11,0.4); }
+.indicator-card.upcoming { border-color:rgba(16,185,129,0.4); }
+.indicator-card.done { border-color:var(--divider); }
+.indicator-card.active-filter { box-shadow:0 0 0 2px var(--primary); }
+.indicator-value { font-size:1.6rem;font-weight:700;line-height:1; }
+.indicator-card.overdue .indicator-value { color:#ef4444; }
+.indicator-card.today .indicator-value { color:#f59e0b; }
+.indicator-card.upcoming .indicator-value { color:#10b981; }
+.indicator-card.done .indicator-value { color:var(--text-muted); }
+.indicator-label { font-size:0.72rem;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);margin-top:4px; }
+.fu-date-dot { width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;flex-shrink:0; }
+.fu-date-dot.overdue { background:#ef4444; }
+.fu-date-dot.today { background:#f59e0b; }
+.fu-date-dot.upcoming { background:#10b981; }
+.fu-date-dot.done { background:var(--text-muted); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Follow-Up Tracker</div>
+      </div>
+
+      <!-- Indicator strip -->
+      <div class="indicator-strip">
+        <div class="indicator-card overdue" onclick="setIndicatorFilter('overdue',this)">
+          <div class="indicator-value" id="countOverdue">0</div>
+          <div class="indicator-label">🔴 Overdue</div>
+        </div>
+        <div class="indicator-card today" onclick="setIndicatorFilter('today',this)">
+          <div class="indicator-value" id="countToday">0</div>
+          <div class="indicator-label">🟡 Due Today</div>
+        </div>
+        <div class="indicator-card upcoming" onclick="setIndicatorFilter('upcoming',this)">
+          <div class="indicator-value" id="countUpcoming">0</div>
+          <div class="indicator-label">🟢 Upcoming</div>
+        </div>
+        <div class="indicator-card done" onclick="setIndicatorFilter('done',this)">
+          <div class="indicator-value" id="countDone">0</div>
+          <div class="indicator-label">✅ Done</div>
+        </div>
+        <div class="indicator-card" onclick="setIndicatorFilter('',this)">
+          <div class="indicator-value" id="countAll" style="color:var(--primary-light)">0</div>
+          <div class="indicator-label">📋 All</div>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search customer..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()" style="max-width:160px;width:auto">
+          <option value="">All Statuses</option>
+          <option>Pending</option><option>Done</option><option>Rescheduled</option>
+        </select>
+      </div>
+
+      <!-- Table -->
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th></th><th>Follow-Up ID</th><th>Customer</th><th>Mobile</th>
+                <th>Follow-Up Date</th><th>Status</th><th>Executive</th><th>Remarks</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="fuTableBody">
+              <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="fuCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Update Follow-Up Modal -->
+<div class="crm-modal-overlay" id="fuModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title">Update Follow-Up</div>
+      <button class="crm-modal-close" onclick="closeFuModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <input type="hidden" id="fuId" />
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="fuStatus"><option>Pending</option><option>Done</option><option>Rescheduled</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Reschedule Date</label><input class="crm-input" id="fuNewDate" type="date" /></div>
+        <div class="form-group full"><label class="crm-label">Remarks</label><textarea class="crm-input" id="fuRemarks" rows="3" placeholder="Notes..." style="resize:vertical"></textarea></div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeFuModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveFollowUp()" id="saveFuBtn">Update</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allFollowUps = [];
+var _indicatorFilter = '';
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'FollowUps', pageTitle: 'Follow-Up Tracker', user: res.data });
+    loadFollowUps();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadFollowUps() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allFollowUps = res.data || [];
+    updateCounts();
+    applyFilters();
+  }).apiCall('getFollowUps', { token: getToken(), filters: {} });
+}
+
+function updateCounts() {
+  var c = { overdue: 0, today: 0, upcoming: 0, done: 0 };
+  _allFollowUps.forEach(function(f) { if (c[f._indicator] !== undefined) c[f._indicator]++; });
+  document.getElementById('countOverdue').textContent = c.overdue;
+  document.getElementById('countToday').textContent = c.today;
+  document.getElementById('countUpcoming').textContent = c.upcoming;
+  document.getElementById('countDone').textContent = c.done;
+  document.getElementById('countAll').textContent = _allFollowUps.length;
+}
+
+function setIndicatorFilter(ind, el) {
+  _indicatorFilter = ind;
+  document.querySelectorAll('.indicator-card').forEach(function(c) { c.classList.remove('active-filter'); });
+  el.classList.add('active-filter');
+  applyFilters();
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var status = document.getElementById('statusFilter').value;
+  var filtered = _allFollowUps.filter(function(f) {
+    var matchInd = !_indicatorFilter || f._indicator === _indicatorFilter;
+    var matchSearch = !search || (f.CustomerName + f.Mobile).toLowerCase().indexOf(search) !== -1;
+    var matchStatus = !status || f.Status === status;
+    return matchInd && matchSearch && matchStatus;
+  });
+  renderFollowUps(filtered);
+}
+
+function renderFollowUps(followUps) {
+  document.getElementById('fuCount').textContent = followUps.length + ' follow-up(s)';
+  var tbody = document.getElementById('fuTableBody');
+  if (followUps.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="empty-state-icon">📅</div><div class="empty-state-title">No follow-ups found</div><div class="empty-state-sub">Follow-ups are auto-created when leads or calls have a next follow-up date</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = followUps.map(function(f) {
+    var ind = f._indicator || 'upcoming';
+    return '<tr>' +
+      '<td><span class="fu-date-dot ' + ind + '"></span></td>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + f.FollowUpID + '</td>' +
+      '<td><strong>' + f.CustomerName + '</strong></td>' +
+      '<td>' + f.Mobile + '</td>' +
+      '<td style="font-weight:600;color:var(--' + indicatorColor(ind) + ')">' + f.FollowUpDate + '</td>' +
+      '<td><span class="badge badge-' + (f.Status === 'Done' ? 'converted' : 'followup') + '">' + f.Status + '</span></td>' +
+      '<td>' + (f.Executive || '—') + '</td>' +
+      '<td style="font-size:0.8rem;color:var(--text-muted);max-width:160px">' + (f.Remarks || '—') + '</td>' +
+      '<td><button class="btn-icon" onclick="openUpdateFu(\'' + f.FollowUpID + '\')" title="Update"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function indicatorColor(ind) {
+  var map = { overdue: 'text-primary', today: 'text-primary', upcoming: 'text-primary', done: 'text-muted' };
+  return map[ind] || 'text-primary';
+}
+
+function openUpdateFu(fuId) {
+  document.getElementById('fuId').value = fuId;
+  var fu = _allFollowUps.find(function(f) { return f.FollowUpID === fuId; });
+  if (fu) {
+    document.getElementById('fuStatus').value = fu.Status || 'Pending';
+    document.getElementById('fuRemarks').value = fu.Remarks || '';
+    document.getElementById('fuNewDate').value = '';
+  }
+  document.getElementById('fuModal').classList.add('open');
+}
+
+function closeFuModal() { document.getElementById('fuModal').classList.remove('open'); }
+
+function saveFollowUp() {
+  var btn = document.getElementById('saveFuBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  var payload = {
+    token: getToken(),
+    followUpData: {
+      followUpId: document.getElementById('fuId').value,
+      status: document.getElementById('fuStatus').value,
+      remarks: document.getElementById('fuRemarks').value,
+      newDate: document.getElementById('fuNewDate').value
+    }
+  };
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Update';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Follow-up updated.', 'success'); closeFuModal(); loadFollowUps(); }
+    else showToast(res.message || 'Update failed.', 'error');
+  }).apiCall('updateFollowUp', payload);
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

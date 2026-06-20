@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payments — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:220px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+.pay-summary { display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin-bottom:24px; }
+.pay-card { background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;position:relative;overflow:hidden; }
+.pay-card::after { content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--gradient-hero); }
+.pay-value { font-size:1.5rem;font-weight:700;margin-bottom:4px; }
+.pay-label { font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Payment Tracker</div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn-secondary" onclick="exportPayments()">⬇ Export</button>
+          <button class="btn-primary" onclick="openAddPayment()">+ Record Payment</button>
+        </div>
+      </div>
+
+      <!-- Summary cards -->
+      <div class="pay-summary">
+        <div class="pay-card"><div class="pay-value" id="sumCleared" style="color:#10b981">—</div><div class="pay-label">Total Cleared</div></div>
+        <div class="pay-card"><div class="pay-value" id="sumPending" style="color:#ef4444">—</div><div class="pay-label">Pending Amount</div></div>
+        <div class="pay-card"><div class="pay-value" id="sumCount" style="color:var(--primary-light)">—</div><div class="pay-label">Total Records</div></div>
+      </div>
+
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search customer / invoice..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option><option>Cleared</option><option>Pending</option><option>Partial</option>
+        </select>
+        <select class="crm-select" id="modeFilter" onchange="applyFilters()">
+          <option value="">All Modes</option><option>Cash</option><option>Cheque</option><option>NEFT</option><option>RTGS</option><option>UPI</option><option>IMPS</option>
+        </select>
+      </div>
+
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Payment ID</th><th>Customer</th><th>Invoice #</th><th>Amount (₹)</th>
+                <th>Mode</th><th>Transaction ID</th><th>Date</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="payTableBody">
+              <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="payCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Payment Modal -->
+<div class="crm-modal-overlay" id="payModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="payModalTitle">Record Payment</div>
+      <button class="crm-modal-close" onclick="closePayModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <input type="hidden" id="payId" />
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Customer Name *</label><input class="crm-input" id="pName" placeholder="Customer" /></div>
+        <div class="form-group"><label class="crm-label">Invoice Number *</label><input class="crm-input" id="pInvoice" placeholder="INV-0001" /></div>
+        <div class="form-group"><label class="crm-label">Amount (₹) *</label><input class="crm-input" id="pAmount" type="number" placeholder="0.00" /></div>
+        <div class="form-group"><label class="crm-label">Payment Mode</label>
+          <select class="crm-select" id="pMode"><option>Cash</option><option>Cheque</option><option>NEFT</option><option>RTGS</option><option>UPI</option><option>IMPS</option></select>
+        </div>
+        <div class="form-group"><label class="crm-label">Transaction / Ref ID</label><input class="crm-input" id="pTxn" placeholder="Txn / Cheque number" /></div>
+        <div class="form-group"><label class="crm-label">Payment Date</label><input class="crm-input" id="pDate" type="date" /></div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="pStatus"><option>Pending</option><option>Cleared</option><option>Partial</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closePayModal()">Cancel</button>
+      <button class="btn-primary" onclick="savePayment()" id="savePayBtn">Save Payment</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allPayments = [];
+var _editPayId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Payments', pageTitle: 'Payment Tracker', user: res.data });
+    loadPayments();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadPayments() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allPayments = (res.data && res.data.payments) || [];
+    document.getElementById('sumCleared').textContent = '₹' + fmtNum(res.data.totalCollection || 0);
+    document.getElementById('sumPending').textContent = '₹' + fmtNum(res.data.pendingAmount || 0);
+    document.getElementById('sumCount').textContent = _allPayments.length;
+    applyFilters();
+  }).apiCall('getPayments', { token: getToken(), filters: {} });
+}
+
+function fmtNum(n) {
+  if (n >= 10000000) return (n/10000000).toFixed(1) + 'Cr';
+  if (n >= 100000) return (n/100000).toFixed(1) + 'L';
+  return parseInt(n).toLocaleString('en-IN');
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var status = document.getElementById('statusFilter').value;
+  var mode = document.getElementById('modeFilter').value;
+  var filtered = _allPayments.filter(function(p) {
+    return (!search || (p.CustomerName + p.InvoiceNumber).toLowerCase().indexOf(search) !== -1) &&
+      (!status || p.Status === status) && (!mode || p.PaymentMode === mode);
+  });
+  renderPayments(filtered);
+}
+
+function renderPayments(list) {
+  document.getElementById('payCount').textContent = list.length + ' record(s)';
+  var tbody = document.getElementById('payTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="empty-state-icon">💰</div><div class="empty-state-title">No payments found</div></div></td></tr>';
+    return;
+  }
+  var sBadge = { Cleared:'converted', Pending:'open', Partial:'proposal' };
+  tbody.innerHTML = list.map(function(p) {
+    return '<tr>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + p.PaymentID + '</td>' +
+      '<td><strong>' + p.CustomerName + '</strong></td>' +
+      '<td style="font-size:0.82rem">' + (p.InvoiceNumber || '—') + '</td>' +
+      '<td style="font-weight:600;color:var(--primary-light)">₹' + parseInt(p.Amount || 0).toLocaleString('en-IN') + '</td>' +
+      '<td><span class="badge badge-medium">' + (p.PaymentMode || '—') + '</span></td>' +
+      '<td style="font-size:0.78rem;color:var(--text-muted)">' + (p.TransactionID || '—') + '</td>' +
+      '<td>' + (p.PaymentDate || '—') + '</td>' +
+      '<td><span class="badge badge-' + (sBadge[p.Status] || 'open') + '">' + p.Status + '</span></td>' +
+      '<td><button class="btn-icon" onclick="editPayment(\'' + p.PaymentID + '\')" title="Update"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddPayment() {
+  _editPayId = null;
+  document.getElementById('payModalTitle').textContent = 'Record Payment';
+  document.getElementById('payId').value = '';
+  ['pName','pInvoice','pAmount','pTxn'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('pDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('pStatus').value = 'Pending';
+  document.getElementById('payModal').classList.add('open');
+}
+
+function editPayment(payId) {
+  var p = _allPayments.find(function(x) { return x.PaymentID === payId; });
+  if (!p) return;
+  _editPayId = payId;
+  document.getElementById('payModalTitle').textContent = 'Update Payment';
+  document.getElementById('payId').value = payId;
+  document.getElementById('pName').value = p.CustomerName || '';
+  document.getElementById('pInvoice').value = p.InvoiceNumber || '';
+  document.getElementById('pAmount').value = p.Amount || '';
+  document.getElementById('pMode').value = p.PaymentMode || 'Cash';
+  document.getElementById('pTxn').value = p.TransactionID || '';
+  document.getElementById('pDate').value = p.PaymentDate || '';
+  document.getElementById('pStatus').value = p.Status || 'Pending';
+  document.getElementById('payModal').classList.add('open');
+}
+
+function closePayModal() { document.getElementById('payModal').classList.remove('open'); }
+
+function savePayment() {
+  var name = document.getElementById('pName').value.trim();
+  var invoice = document.getElementById('pInvoice').value.trim();
+  var amount = document.getElementById('pAmount').value;
+  if (!name || !invoice || !amount) { showToast('Customer, invoice and amount are required.', 'error'); return; }
+
+  var btn = document.getElementById('savePayBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var d = { paymentId: _editPayId, customerName: name, invoiceNumber: invoice, amount: parseFloat(amount),
+    paymentMode: document.getElementById('pMode').value, transactionId: document.getElementById('pTxn').value,
+    paymentDate: document.getElementById('pDate').value, status: document.getElementById('pStatus').value };
+
+  var action = _editPayId ? 'updatePayment' : 'createPayment';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Payment';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Payment saved.', 'success'); closePayModal(); loadPayments(); }
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall(action, { token: getToken(), paymentData: d });
+}
+
+function exportPayments() {
+  var headers = ['PaymentID','CustomerName','InvoiceNumber','Amount','PaymentMode','TransactionID','PaymentDate','Status'];
+  var csv = headers.join(',') + '\n' + _allPayments.map(function(p) {
+    return headers.map(function(h) { return '"' + (p[h] || '') + '"'; }).join(',');
+  }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'payments_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

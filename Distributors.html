@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distributors — Enterprise CRM</title>
+<?!= include('Theme'); ?>
+<style>
+.page-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px; }
+.page-heading { font-size:1.3rem;font-weight:700;color:var(--text-primary); }
+.filter-bar { display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center; }
+.filter-bar .crm-input { max-width:240px; }
+.filter-bar .crm-select { max-width:160px;width:auto; }
+</style>
+</head>
+<body>
+<div class="crm-shell">
+  <div id="shellSidebar"></div>
+  <div class="crm-main" id="crmMain">
+    <div id="shellHeader"></div>
+    <main class="crm-content">
+      <div class="page-top">
+        <div class="page-heading">Distributor Network</div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn-secondary" onclick="exportDist()">⬇ Export</button>
+          <button class="btn-primary" onclick="openAddDist()">+ Add Distributor</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input class="crm-input" type="text" placeholder="🔍 Search..." id="searchInput" oninput="applyFilters()" />
+        <select class="crm-select" id="stateFilter" onchange="applyFilters()">
+          <option value="">All States</option>
+        </select>
+        <select class="crm-select" id="statusFilter" onchange="applyFilters()">
+          <option value="">All Statuses</option><option>Active</option><option>Inactive</option>
+        </select>
+      </div>
+
+      <div class="crm-card" style="padding:0;overflow:hidden;">
+        <div class="crm-table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Dist ID</th><th>Company</th><th>Contact Person</th>
+                <th>Mobile</th><th>Territory</th><th>State</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="distTableBody">
+              <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text-muted)">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="padding:12px 16px;border-top:1px solid var(--divider);">
+          <span style="font-size:0.8rem;color:var(--text-muted)" id="distCount"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="crm-modal-overlay" id="distModal">
+  <div class="crm-modal">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title" id="distModalTitle">Add Distributor</div>
+      <button class="crm-modal-close" onclick="closeDistModal()">×</button>
+    </div>
+    <div class="crm-modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label class="crm-label">Company Name *</label><input class="crm-input" id="dComp" placeholder="Company name" /></div>
+        <div class="form-group"><label class="crm-label">Contact Person *</label><input class="crm-input" id="dContact" placeholder="Full name" /></div>
+        <div class="form-group"><label class="crm-label">Mobile *</label><input class="crm-input" id="dMobile" placeholder="Mobile number" /></div>
+        <div class="form-group"><label class="crm-label">Email</label><input class="crm-input" id="dEmail" type="email" placeholder="email@dist.com" /></div>
+        <div class="form-group"><label class="crm-label">Territory *</label><input class="crm-input" id="dTerritory" placeholder="e.g. North Delhi, Mumbai West" /></div>
+        <div class="form-group"><label class="crm-label">State *</label><input class="crm-input" id="dState" placeholder="State" /></div>
+        <div class="form-group"><label class="crm-label">Status</label>
+          <select class="crm-select" id="dStatus"><option>Active</option><option>Inactive</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="crm-modal-footer">
+      <button class="btn-secondary" onclick="closeDistModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveDist()" id="saveDistBtn">Save Distributor</button>
+    </div>
+  </div>
+</div>
+
+<?!= include('AppShell'); ?>
+<script>
+var _allDist = [];
+var _editDistId = null;
+
+window.addEventListener('DOMContentLoaded', function() {
+  var token = getToken();
+  if (!token) { navigate('Login'); return; }
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) { navigate('Login'); return; }
+    window._crmUser = res.data;
+    renderShell({ page: 'Distributors', pageTitle: 'Distributor Network', user: res.data });
+    loadDist();
+  }).apiCall('validateSession', { token: token });
+});
+
+function loadDist() {
+  google.script.run.withSuccessHandler(function(result) {
+    var res = JSON.parse(result);
+    if (!res.success) return;
+    _allDist = res.data || [];
+    // Populate state filter
+    var states = [];
+    _allDist.forEach(function(d) { if (d.State && states.indexOf(d.State) === -1) states.push(d.State); });
+    var sf = document.getElementById('stateFilter');
+    states.sort().forEach(function(s) { sf.innerHTML += '<option>' + s + '</option>'; });
+    applyFilters();
+  }).apiCall('getDistributors', { token: getToken(), filters: {} });
+}
+
+function applyFilters() {
+  var search = document.getElementById('searchInput').value.toLowerCase();
+  var state = document.getElementById('stateFilter').value;
+  var status = document.getElementById('statusFilter').value;
+  var filtered = _allDist.filter(function(d) {
+    var ms = !search || (d.CompanyName + d.ContactPerson + d.Territory).toLowerCase().indexOf(search) !== -1;
+    var mst = !state || d.State === state;
+    var mss = !status || d.Status === status;
+    return ms && mst && mss;
+  });
+  renderDist(filtered);
+}
+
+function renderDist(list) {
+  document.getElementById('distCount').textContent = list.length + ' distributor(s)';
+  var tbody = document.getElementById('distTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-state-icon">🚚</div><div class="empty-state-title">No distributors found</div><div class="empty-state-sub">Add your distributor network</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(function(d) {
+    return '<tr>' +
+      '<td style="font-size:0.72rem;color:var(--text-muted)">' + d.DistributorID + '</td>' +
+      '<td><strong>' + d.CompanyName + '</strong></td>' +
+      '<td>' + d.ContactPerson + '</td>' +
+      '<td>' + d.Mobile + '</td>' +
+      '<td>' + (d.Territory || '—') + '</td>' +
+      '<td><span class="badge badge-medium">' + (d.State || '—') + '</span></td>' +
+      '<td><span class="badge badge-' + (d.Status === 'Active' ? 'active' : 'inactive') + '">' + d.Status + '</span></td>' +
+      '<td><button class="btn-icon" onclick="editDist(\'' + d.DistributorID + '\')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function openAddDist() {
+  _editDistId = null;
+  document.getElementById('distModalTitle').textContent = 'Add Distributor';
+  ['dComp','dContact','dMobile','dEmail','dTerritory','dState'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('dStatus').value = 'Active';
+  document.getElementById('distModal').classList.add('open');
+}
+
+function editDist(distId) {
+  var d = _allDist.find(function(x) { return x.DistributorID === distId; });
+  if (!d) return;
+  _editDistId = distId;
+  document.getElementById('distModalTitle').textContent = 'Edit Distributor';
+  document.getElementById('dComp').value = d.CompanyName || '';
+  document.getElementById('dContact').value = d.ContactPerson || '';
+  document.getElementById('dMobile').value = d.Mobile || '';
+  document.getElementById('dEmail').value = d.Email || '';
+  document.getElementById('dTerritory').value = d.Territory || '';
+  document.getElementById('dState').value = d.State || '';
+  document.getElementById('dStatus').value = d.Status || 'Active';
+  document.getElementById('distModal').classList.add('open');
+}
+
+function closeDistModal() { document.getElementById('distModal').classList.remove('open'); }
+
+function saveDist() {
+  var comp = document.getElementById('dComp').value.trim();
+  var contact = document.getElementById('dContact').value.trim();
+  var mobile = document.getElementById('dMobile').value.trim();
+  var territory = document.getElementById('dTerritory').value.trim();
+  var state = document.getElementById('dState').value.trim();
+  if (!comp || !contact || !mobile || !territory || !state) { showToast('All required fields must be filled.', 'error'); return; }
+
+  var btn = document.getElementById('saveDistBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  var d = { distributorId: _editDistId, companyName: comp, contactPerson: contact, mobile: mobile,
+    email: document.getElementById('dEmail').value, territory: territory, state: state,
+    status: document.getElementById('dStatus').value };
+
+  var action = _editDistId ? 'updateDistributor' : 'createDistributor';
+  google.script.run.withSuccessHandler(function(result) {
+    btn.disabled = false; btn.textContent = 'Save Distributor';
+    var res = JSON.parse(result);
+    if (res.success) { showToast('Distributor saved.', 'success'); closeDistModal(); loadDist(); }
+    else showToast(res.message || 'Failed.', 'error');
+  }).apiCall(action, { token: getToken(), distributorData: d });
+}
+
+function exportDist() {
+  var headers = ['DistributorID','CompanyName','ContactPerson','Mobile','Email','Territory','State','Status'];
+  var csv = headers.join(',') + '\n' + _allDist.map(function(d) {
+    return headers.map(function(h) { return '"' + (d[h] || '') + '"'; }).join(',');
+  }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'distributors_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+function onGlobalSearch(val) { document.getElementById('searchInput').value = val; applyFilters(); }
+function getScriptUrl() { return ScriptApp.getService().getUrl(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Enterprise CRM — Sign In</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --royal-blue-bg: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+  --royal-blue-primary: #2563eb;
+  --royal-blue-accent: #60a5fa;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Animated background particles */
+.bg-particles {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.particle {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.08;
+  animation: float linear infinite;
+}
+.particle:nth-child(1) { width: 400px; height: 400px; background: #2563eb; top: -100px; left: -100px; animation-duration: 18s; }
+.particle:nth-child(2) { width: 300px; height: 300px; background: #7c3aed; top: 60%; right: -80px; animation-duration: 22s; animation-delay: -8s; }
+.particle:nth-child(3) { width: 200px; height: 200px; background: #0891b2; bottom: -50px; left: 40%; animation-duration: 15s; animation-delay: -4s; }
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  33% { transform: translateY(-30px) rotate(120deg); }
+  66% { transform: translateY(20px) rotate(240deg); }
+}
+
+/* Login card */
+.login-wrapper {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 480px;
+  padding: 20px;
+}
+
+.login-card {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  padding: 48px 44px 40px;
+  box-shadow: 0 32px 80px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.06) inset;
+}
+
+/* Logo */
+.logo-area {
+  text-align: center;
+  margin-bottom: 36px;
+}
+.logo-icon {
+  width: 72px;
+  height: 72px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+  box-shadow: 0 8px 32px rgba(37,99,235,0.4);
+}
+.logo-icon svg { width: 36px; height: 36px; fill: white; }
+.logo-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.5px;
+}
+.logo-sub {
+  font-size: 0.875rem;
+  color: rgba(255,255,255,0.5);
+  margin-top: 4px;
+}
+
+/* Theme picker */
+.theme-picker {
+  margin-bottom: 28px;
+}
+.theme-picker-label {
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.5);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  text-align: center;
+  margin-bottom: 10px;
+}
+.theme-dots {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.theme-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 3px solid transparent;
+  transition: all 0.2s;
+  position: relative;
+}
+.theme-dot:hover { transform: scale(1.15); }
+.theme-dot.active { border-color: white; box-shadow: 0 0 12px rgba(255,255,255,0.4); }
+.theme-dot[data-theme="Emerald Glass"] { background: linear-gradient(135deg, #059669, #34d399); }
+.theme-dot[data-theme="Platinum Pro"] { background: linear-gradient(135deg, #64748b, #cbd5e1); }
+.theme-dot[data-theme="Royal Blue"] { background: linear-gradient(135deg, #1d4ed8, #60a5fa); }
+.theme-dot[data-theme="Midnight Dark"] { background: linear-gradient(135deg, #111827, #6b7280); }
+.theme-dot[data-theme="Executive Gold"] { background: linear-gradient(135deg, #b45309, #fbbf24); }
+.theme-dot-tooltip {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.8);
+  color: white;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.theme-dot:hover .theme-dot-tooltip { opacity: 1; }
+
+/* Form fields */
+.field-group { margin-bottom: 18px; }
+.field-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: rgba(255,255,255,0.7);
+  margin-bottom: 7px;
+  letter-spacing: 0.3px;
+}
+.field-input-wrap { position: relative; }
+.field-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: rgba(255,255,255,0.35);
+  display: flex;
+  align-items: center;
+}
+.field-icon svg { width: 17px; height: 17px; fill: currentColor; }
+.field-input {
+  width: 100%;
+  padding: 13px 14px 13px 42px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  color: white;
+  font-size: 0.9rem;
+  outline: none;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.field-input::placeholder { color: rgba(255,255,255,0.25); }
+.field-input:focus {
+  border-color: #3b82f6;
+  background: rgba(255,255,255,0.1);
+  box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
+}
+.eye-btn {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: rgba(255,255,255,0.35);
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  transition: color 0.2s;
+}
+.eye-btn:hover { color: rgba(255,255,255,0.7); }
+.eye-btn svg { width: 17px; height: 17px; fill: currentColor; }
+
+/* Checkbox row */
+.form-extras {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.remember-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.remember-wrap input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+.remember-label {
+  font-size: 0.82rem;
+  color: rgba(255,255,255,0.6);
+  user-select: none;
+}
+.forgot-link {
+  font-size: 0.82rem;
+  color: #60a5fa;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.forgot-link:hover { color: #93c5fd; text-decoration: underline; }
+
+/* Submit button */
+.login-btn {
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  overflow: hidden;
+  letter-spacing: 0.3px;
+}
+.login-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(37,99,235,0.4); }
+.login-btn:active { transform: translateY(0); }
+.login-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* Error / message */
+.msg-box {
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  margin-bottom: 18px;
+  display: none;
+}
+.msg-box.error { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; }
+.msg-box.success { background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.3); color: #6ee7b7; }
+
+.login-spinner {
+  display: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+  margin: 0 auto;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.version-tag {
+  text-align: center;
+  margin-top: 20px;
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.25);
+}
+</style>
+</head>
+<body>
+<div class="bg-particles">
+  <div class="particle"></div>
+  <div class="particle"></div>
+  <div class="particle"></div>
+</div>
+
+<div class="login-wrapper">
+  <div class="login-card">
+    <!-- Logo -->
+    <div class="logo-area">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+      </div>
+      <div class="logo-title">Enterprise CRM</div>
+      <div class="logo-sub">Customer Relationship Management System</div>
+    </div>
+
+    <!-- Theme Picker -->
+    <div class="theme-picker">
+      <div class="theme-picker-label">Choose your theme</div>
+      <div class="theme-dots">
+        <div class="theme-dot active" data-theme="Emerald Glass" title="Emerald Glass">
+          <div class="theme-dot-tooltip">Emerald Glass</div>
+        </div>
+        <div class="theme-dot" data-theme="Platinum Pro">
+          <div class="theme-dot-tooltip">Platinum Pro</div>
+        </div>
+        <div class="theme-dot" data-theme="Royal Blue">
+          <div class="theme-dot-tooltip">Royal Blue</div>
+        </div>
+        <div class="theme-dot" data-theme="Midnight Dark">
+          <div class="theme-dot-tooltip">Midnight Dark</div>
+        </div>
+        <div class="theme-dot" data-theme="Executive Gold">
+          <div class="theme-dot-tooltip">Executive Gold</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error/Success -->
+    <div class="msg-box" id="msgBox"></div>
+
+    <!-- Form -->
+    <div class="field-group">
+      <label class="field-label">Employee ID</label>
+      <div class="field-input-wrap">
+        <span class="field-icon">
+          <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+        </span>
+        <input class="field-input" type="text" id="employeeId" placeholder="e.g. EMP001" autocomplete="off" />
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label">Username</label>
+      <div class="field-input-wrap">
+        <span class="field-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        </span>
+        <input class="field-input" type="text" id="username" placeholder="Enter your username" autocomplete="username" />
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label">Password</label>
+      <div class="field-input-wrap">
+        <span class="field-icon">
+          <svg viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+        </span>
+        <input class="field-input" type="password" id="password" placeholder="Enter your password" autocomplete="current-password" />
+        <button class="eye-btn" id="eyeBtn" type="button" onclick="togglePwd()">
+          <svg id="eyeIconShow" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+          <svg id="eyeIconHide" viewBox="0 0 24 24" style="display:none"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="form-extras">
+      <label class="remember-wrap">
+        <input type="checkbox" id="rememberMe" />
+        <span class="remember-label">Keep me signed in</span>
+      </label>
+      <a href="#" class="forgot-link" onclick="showForgot(); return false;">Forgot password?</a>
+    </div>
+
+    <button class="login-btn" id="loginBtn" onclick="doLogin()">
+      <span id="loginBtnText">Sign In</span>
+      <div class="login-spinner" id="loginSpinner"></div>
+    </button>
+
+    <div class="version-tag">Enterprise CRM v1.0 &mdash; Powered by Google Workspace</div>
+  </div>
+</div>
+
+<script>
+var selectedTheme = 'Emerald Glass';
+
+// Theme picker
+document.querySelectorAll('.theme-dot').forEach(function(dot) {
+  dot.addEventListener('click', function() {
+    document.querySelectorAll('.theme-dot').forEach(function(d) { d.classList.remove('active'); });
+    this.classList.add('active');
+    selectedTheme = this.getAttribute('data-theme');
+  });
+});
+
+function togglePwd() {
+  var input = document.getElementById('password');
+  var show = document.getElementById('eyeIconShow');
+  var hide = document.getElementById('eyeIconHide');
+  if (input.type === 'password') {
+    input.type = 'text';
+    show.style.display = 'none';
+    hide.style.display = 'block';
+  } else {
+    input.type = 'password';
+    show.style.display = 'block';
+    hide.style.display = 'none';
+  }
+}
+
+function showMsg(msg, type) {
+  var box = document.getElementById('msgBox');
+  box.textContent = msg;
+  box.className = 'msg-box ' + type;
+  box.style.display = 'block';
+}
+
+function setLoading(on) {
+  var btn = document.getElementById('loginBtn');
+  var txt = document.getElementById('loginBtnText');
+  var spin = document.getElementById('loginSpinner');
+  btn.disabled = on;
+  txt.style.display = on ? 'none' : 'block';
+  spin.style.display = on ? 'block' : 'none';
+}
+
+function doLogin() {
+  var employeeId = document.getElementById('employeeId').value.trim();
+  var username = document.getElementById('username').value.trim();
+  var password = document.getElementById('password').value;
+  var remember = document.getElementById('rememberMe').checked;
+
+  if (!employeeId || !username || !password) {
+    showMsg('Please fill in all fields.', 'error');
+    return;
+  }
+
+  setLoading(true);
+  document.getElementById('msgBox').style.display = 'none';
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      setLoading(false);
+      var res = JSON.parse(result);
+      if (res.success) {
+        var sessionData = res.data;
+        sessionData.theme = selectedTheme;
+        // Override theme from user record but allow login selection on first login
+        if (remember) {
+          localStorage.setItem('crm_token', sessionData.token);
+          localStorage.setItem('crm_user', JSON.stringify(sessionData));
+          localStorage.setItem('crm_theme', selectedTheme);
+        } else {
+          sessionStorage.setItem('crm_token', sessionData.token);
+          sessionStorage.setItem('crm_user', JSON.stringify(sessionData));
+          sessionStorage.setItem('crm_theme', selectedTheme);
+        }
+        showMsg('Welcome back, ' + sessionData.name + '! Redirecting...', 'success');
+        // Save theme preference
+        google.script.run.apiCall('saveTheme', { token: sessionData.token, theme: selectedTheme });
+        setTimeout(function() {
+          google.script.run.withSuccessHandler(function(url) {
+            window.top.location.href = url;
+          }).getScriptUrl();
+        }, 800);
+      } else {
+        showMsg(res.message || 'Login failed. Please check your credentials.', 'error');
+      }
+    })
+    .withFailureHandler(function(err) {
+      setLoading(false);
+      showMsg('Connection error. Please try again.', 'error');
+    })
+    .apiCall('login', { username: username, employeeId: employeeId, password: password });
+}
+
+function showForgot() {
+  showMsg('Please contact your system administrator to reset your password.', 'success');
+}
+
+// Allow Enter key
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') doLogin();
+});
+
+function getScriptUrl() {
+  return ScriptApp.getService().getUrl() + '?page=Dashboard';
+}
+</script>
+</body>
+</html>
