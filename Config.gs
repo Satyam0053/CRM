@@ -4,7 +4,7 @@
 // ============================================================
 
 var CONFIG = {
-  SPREADSHEET_ID: 'YOUR_SPREADSHEET_ID_HERE',
+  SPREADSHEET_ID: '1XpsJq0tIvjxkdV5V5q2gqV4MMalU9hVH0cEfC9KD9zc',
   APP_NAME: 'Enterprise CRM',
   VERSION: '1.0.0',
   SESSION_DURATION_HOURS: 8,
